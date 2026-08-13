@@ -1,0 +1,5 @@
+# Keystore values are intentionally local only. Copy this to signing.properties.
+storeFile=../guitar-release.jks
+storePassword=CHANGE_ME
+keyAlias=guitar
+keyPassword=CHANGE_ME

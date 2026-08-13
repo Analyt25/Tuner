@@ -1,0 +1,6 @@
+Command: .\gradlew.bat clean testDebugUnitTest assembleDebug lintDebug
+Date: 2026-08-05
+Result: BUILD SUCCESSFUL.
+
+lintDebug completed successfully. The earlier MissingPermission error was fixed by checking
+RECORD_AUDIO in AudioInputFactory before creating AudioRecord.
