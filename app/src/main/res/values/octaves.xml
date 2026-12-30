@@ -1,0 +1,11 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="piano_octave_subcontra">Sub-contra octave</string>
+    <string name="piano_octave_contra">Contra octave</string>
+    <string name="piano_octave_great">Great octave</string>
+    <string name="piano_octave_small">Small octave</string>
+    <string name="piano_octave_one">One-line octave</string>
+    <string name="piano_octave_two">Two-line octave</string>
+    <string name="piano_octave_three">Three-line octave</string>
+    <string name="piano_octave_four">Four-line octave</string>
+    <string name="piano_octave_five">Five-line octave</string>
+</resources>

@@ -21,18 +21,14 @@ internal interface AudioRecordSession {
     fun release()
 }
 
-/** Copies raw PCM into a DSP-only buffer, preserving the diagnostics input exactly as read. */
+/** YIN compares successive periods. A Hann taper changes their relative amplitudes and biases bass notes sharp. */
 internal object AudioDspWindow {
-    fun copyRemoveDcAndApplyHann(raw: FloatArray, output: FloatArray) {
+    fun copyRemoveDc(raw: FloatArray, output: FloatArray) {
         require(raw.size == output.size)
         var mean = 0.0
         for (sample in raw) mean += sample
         mean /= raw.size
-        val denominator = (raw.size - 1).coerceAtLeast(1)
-        for (i in raw.indices) {
-            val hann = 0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / denominator)
-            output[i] = ((raw[i] - mean) * hann).toFloat()
-        }
+        for (i in raw.indices) output[i] = (raw[i] - mean).toFloat()
     }
 
     fun normaliseForDetector(input: FloatArray, output: FloatArray) {
@@ -53,7 +49,7 @@ internal object AudioDspWindow {
  */
 internal class AudioCaptureWorker(
     private val session: AudioRecordSession,
-    private val detector: PitchDetector,
+    private val detector: PitchDetector?,
     private val config: () -> AudioCaptureConfig,
     private val onMeasurement: (AudioMeasurement) -> Unit,
     private val onError: (Throwable) -> Unit,
@@ -61,17 +57,20 @@ internal class AudioCaptureWorker(
 ) {
     private val stopping = AtomicBoolean(false)
     private val startedRecording = AtomicBoolean(false)
-    private val stoppedRecording = AtomicBoolean(false)
+    private var stoppedRecording = false
     private val released = AtomicBoolean(false)
     private val terminated = CountDownLatch(1)
     private val deliveryLock = Any()
     private var workerThread: Thread? = null
 
-    val isStopping: Boolean get() = stopping.get()
-
     fun start(name: String = "Guitar pitch analysis") {
         check(workerThread == null) { "Audio capture worker can only be started once" }
-        workerThread = Thread(::runCapture, name).apply { start() }
+        try {
+            workerThread = Thread(::runCapture, name).apply { start() }
+        } catch (error: Throwable) {
+            releaseOnce()
+            throw error
+        }
     }
 
     /** Stops AudioRecord first so READ_BLOCKING can return; release remains worker-owned. */
@@ -82,11 +81,6 @@ internal class AudioCaptureWorker(
 
     fun awaitTermination(timeoutMillis: Long): Boolean =
         terminated.await(timeoutMillis, TimeUnit.MILLISECONDS)
-
-    /** Used only by a background fallback observer; never call this from the UI thread. */
-    fun awaitTermination() {
-        terminated.await()
-    }
 
     private fun runCapture() {
         val windowSize = 6_144
@@ -126,8 +120,6 @@ internal class AudioCaptureWorker(
                 for (i in rawWindow.indices) rawWindow[i] = ring[(written + i) % windowSize]
                 // Diagnostics and the gate deliberately use unmodified PCM.
                 val level = AudioSignalAnalyzer.measure(rawWindow)
-                AudioDspWindow.copyRemoveDcAndApplyHann(rawWindow, dspWindow)
-                AudioDspWindow.normaliseForDetector(dspWindow, detectorWindow)
 
                 val cfg = config()
                 val noiseFloor = cfg.calibratedNoiseFloorDbfs ?: floor.current()
@@ -137,7 +129,11 @@ internal class AudioCaptureWorker(
                     gate = AudioSignalAnalyzer.gate(floor.current(), cfg.sensitivity, level.rmsDbfs, gateWasOpen)
                 }
                 gateWasOpen = gate.accepted
-                val pitch = if (gate.accepted) detector.detect(detectorWindow, session.sampleRate) else null
+                val pitch = if (detector != null && gate.accepted) {
+                    AudioDspWindow.copyRemoveDc(rawWindow, dspWindow)
+                    AudioDspWindow.normaliseForDetector(dspWindow, detectorWindow)
+                    detector.detect(detectorWindow, session.sampleRate)
+                } else null
                 synchronized(deliveryLock) {
                     if (!stopping.get()) {
                         onMeasurement(
@@ -161,15 +157,16 @@ internal class AudioCaptureWorker(
         } finally {
             try {
                 if (startedRecording.get()) stopRecordingOnce()
-                releaseOnce()
             } finally {
-                terminated.countDown()
+                releaseOnce()
             }
         }
     }
 
-    private fun stopRecordingOnce() {
-        if (stoppedRecording.compareAndSet(false, true)) {
+    // The read can return before stopRecording() returns. Wait for stop before releasing.
+    @Synchronized private fun stopRecordingOnce() {
+        if (!stoppedRecording) {
+            stoppedRecording = true
             try {
                 session.stopRecording()
             } catch (_: IllegalStateException) {
@@ -181,9 +178,10 @@ internal class AudioCaptureWorker(
     private fun releaseOnce() {
         if (released.compareAndSet(false, true)) {
             try {
-                onRelease()
-            } finally {
                 session.release()
+            } finally {
+                onRelease()
+                terminated.countDown()
             }
         }
     }

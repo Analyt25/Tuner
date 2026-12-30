@@ -14,7 +14,7 @@ object NoteCalculator {
     private val flatNames = arrayOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
     fun frequencyForMidi(midi: Int, a4: Double = 440.0): Double = a4 * 2.0.pow((midi - 69) / 12.0)
     fun fromFrequency(frequency: Double, a4: Double = 440.0, flats: Boolean = false): Note? {
-        if (frequency <= 0.0) return null
+        if (!frequency.isFinite() || frequency <= 0.0 || !a4.isFinite() || a4 <= 0.0) return null
         val midi = (69 + 12 * ln(frequency / a4) / ln(2.0)).roundToInt()
         val names = if (flats) flatNames else sharpNames
         return Note(midi, "${names[(midi % 12 + 12) % 12]}${midi / 12 - 1}", frequencyForMidi(midi, a4))
@@ -27,7 +27,8 @@ enum class TuningPreset(val strings: List<GuitarString>) {
     CHROMATIC(emptyList()), STANDARD(guitarStrings(listOf(40,45,50,55,59,64))),
     DROP_D(guitarStrings(listOf(38,45,50,55,59,64))), HALF_DOWN(guitarStrings(listOf(39,44,49,54,58,63))),
     WHOLE_DOWN(guitarStrings(listOf(38,43,48,53,57,62))), OPEN_G(guitarStrings(listOf(38,43,50,55,59,62))),
-    OPEN_D(guitarStrings(listOf(38,45,50,54,57,62))), DADGAD(guitarStrings(listOf(38,45,50,55,57,62))), CUSTOM(guitarStrings(listOf(40,45,50,55,59,64)))
+    OPEN_D(guitarStrings(listOf(38,45,50,54,57,62))), DADGAD(guitarStrings(listOf(38,45,50,55,57,62))),
+    CUSTOM(emptyList())
 }
 
 fun nearestString(frequency: Double, tuning: TuningPreset, a4: Double): GuitarString? =

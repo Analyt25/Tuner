@@ -18,9 +18,11 @@ hysteresis prevents flicker. No PCM value is multiplied until that gate has acce
 window. Only an analysis copy is then normalised (maximum gain 12×, output capped below full
 scale), and the original levels remain available for diagnostics.
 
-The Diagnostics card contains a real 2.5-second quiet-room calibration. It stores the 80th
-percentile of observed RMS dBFS in DataStore and offers a reset button; that stored floor is
-then used by the same gate equation. It does not fabricate a floor from UI state.
+The Diagnostics card measures room noise for 2.5 seconds, skips the first 300 ms, and stores
+the median of the remaining RMS dBFS readings in DataStore. Resetting the calibration restores
+the adaptive estimate. Calibration and tuning share one capture worker implementation and a
+mutex held until AudioRecord is released. Cancelling either session requests a stop to
+unblock the read. A new session waits up to 1.5 seconds for the previous owner.
 
 ## Capture and DSP changes
 
@@ -30,11 +32,12 @@ then used by the same gate equation. It does not fabricate a floor from UI state
 * Raw, Sensitive, Compatibility, and Auto profiles are persisted. AGC is only created after
   the record session exists, is never created in Raw, and is released with the recorder.
 * The stream uses a 6144-sample ring-buffer analysis window with a 1024-sample hop. RMS, peak,
-  clipping, noise-floor calibration and the gate use the unmodified raw PCM window; a separate
-  preallocated copy receives DC removal and a Hann window for YIN. YIN now covers 40–1500 Hz and
-  rejects non-finite input.
+  clipping, noise-floor calibration and the gate use the unmodified raw PCM window. A separate
+  preallocated copy receives DC removal and bounded normalization. The Hann taper was removed
+  because it biased low notes sharp. YIN covers 27–1500 Hz, filters and decimates 44.1/48 kHz
+  inputs by two, and stops at the first qualifying local minimum.
 * RMS/peak dBFS, adaptive noise floor, SNR, gate, detector confidence, clipping, actual format,
-  rate, input buffer and DSP window are exposed in the live Tuner diagnostics card.
+  rate, input buffer and DSP window are available in the last tuner measurement.
 
 ## Verification
 

@@ -1,5 +1,7 @@
 package com.example.guitartunerchords.chords
 
+import com.example.guitartunerchords.core.music.PitchClass
+
 /** Local chord data using one unambiguous relative-fret representation. */
 object ChordCatalog {
     private val roots = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -31,8 +33,25 @@ object ChordCatalog {
         }
         if (rootFret == 0) return ChordPosition(1, kind.eShape.toList(), kind.fingers.toList())
         val frets = kind.eShape.map { if (it < 0) -1 else it + 1 }
-        val bar = Barre(1, 0, 5)
-        return ChordPosition(rootFret, frets, kind.fingers.toList(), bar)
+        // Moving an open E shape up the neck reserves finger 1 for the barre.
+        // A power chord uses only three strings and has no barre.
+        val fingers = when (kind.suffix) {
+            "" -> listOf(1, 3, 4, 2, 1, 1)
+            "m" -> listOf(1, 3, 4, 1, 1, 1)
+            "7" -> listOf(1, 3, 1, 2, 1, 1)
+            "maj7" -> listOf(1, 4, 2, 3, 1, 1)
+            "m7" -> listOf(1, 3, 1, 1, 1, 1)
+            "sus2", "sus4" -> listOf(1, 2, 3, 4, 1, 1)
+            "aug" -> listOf(1, 4, 3, 2, 2, 1)
+            "6" -> listOf(1, 3, 3, 2, 4, 1)
+            "m6" -> listOf(1, 2, 3, 1, 4, 1)
+            "add9" -> listOf(1, 3, 4, 2, 1, 1)
+            "9" -> listOf(1, 3, 1, 2, 1, 4)
+            "5" -> listOf(1, 3, 4, 0, 0, 0)
+            else -> error("Missing movable shape: ${kind.suffix}")
+        }
+        val bar = if (kind.suffix == "5") null else Barre(1, 0, 5)
+        return ChordPosition(rootFret, frets, fingers, bar)
     }
     private val openVariants: Map<String, ChordPosition> = mapOf(
         "c-major" to ChordPosition(1, listOf(-1,3,2,0,1,0), listOf(0,3,2,0,1,0)),
@@ -60,5 +79,13 @@ object ChordCatalog {
         val variants = listOfNotNull(openVariants[id], base).distinct()
         Chord(id, root, kind.suffix, root + kind.suffix, notes, kind.difficulty, variants, "")
     } }
+
+    internal fun pianoTones(chord: Chord, flats: Boolean): List<PianoChordTone> {
+        val root = PitchClass.entries[roots.indexOf(chord.root)]
+        // Keep compound intervals intact: a ninth sounds 14 semitones above the root.
+        val intervals = kinds.first { it.suffix == chord.suffix }.intervals
+        return rootPositionTones(root, intervals, flats)
+    }
+
     fun validate(chords: List<Chord> = all): List<String> = chords.flatMap { chord -> chord.positions.flatMap { ChordValidator.validate(chord, it) } }
 }

@@ -1,14 +1,18 @@
 package com.example.guitartunerchords
 
+import com.example.guitartunerchords.audio.AudioDspWindow
 import com.example.guitartunerchords.audio.AudioSignalAnalyzer
 import com.example.guitartunerchords.audio.NoiseFloorEstimator
 import com.example.guitartunerchords.audio.YinPitchDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Random
 import kotlin.math.PI
+import kotlin.math.log2
 import kotlin.math.sin
 
 class AudioSignalAnalyzerTest {
@@ -43,6 +47,45 @@ class AudioSignalAnalyzerTest {
             assertNotNull("No pitch for $frequency Hz", result)
             assertEquals(frequency, result!!.frequency, 1.2)
         }
+    }
+
+    @Test fun `capture processing stays within one cent from five string bass through treble`() {
+        val detector = YinPitchDetector()
+        for (rate in listOf(44_100, 48_000)) {
+            for (frequency in listOf(30.8677, 41.2034, 46.2493, 61.7354, 82.4069, 110.0, 329.63, 440.0, 1495.0)) {
+                assertPitch(detector, sine(frequency, rate), rate, frequency, 1.0)
+            }
+        }
+    }
+
+    @Test fun `low B keeps its fundamental through offset decay louder second harmonic and noise`() {
+        val detector = YinPitchDetector()
+        val frequency = 30.8677
+        val random = Random(31)
+        for (rate in listOf(44_100, 48_000)) {
+            val raw = FloatArray(6_144) { i ->
+                val phase = 2.0 * PI * frequency * i / rate
+                val signal = 0.2 * sin(phase) + 0.35 * sin(2 * phase) + 0.06 * sin(3 * phase)
+                (0.12 + signal * (1 - 0.4 * i / 6_144) + random.nextGaussian() * 0.008).toFloat()
+            }
+            assertPitch(detector, raw, rate, frequency, 2.0)
+        }
+    }
+
+    @Test fun `yin does not report an out of range low tone as the lower frequency limit`() {
+        val detector = YinPitchDetector()
+        for (rate in listOf(44_100, 48_000)) assertNull(detector.detect(sine(26.0, rate), rate))
+    }
+
+    private fun assertPitch(detector: YinPitchDetector, raw: FloatArray, rate: Int, expected: Double, tolerance: Double) {
+        val dsp = FloatArray(raw.size)
+        val input = FloatArray(raw.size)
+        AudioDspWindow.copyRemoveDc(raw, dsp)
+        AudioDspWindow.normaliseForDetector(dsp, input)
+        val pitch = detector.detect(input, rate)
+        val label = "$expected Hz at $rate Hz"
+        assertNotNull(label, pitch)
+        assertEquals(label, 0.0, 1200 * log2(pitch!!.frequency / expected), tolerance)
     }
 
     private fun sine(frequency: Double, sampleRate: Int): FloatArray = FloatArray(6_144) { index ->

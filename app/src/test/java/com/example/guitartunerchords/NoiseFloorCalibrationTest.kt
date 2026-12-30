@@ -1,12 +1,29 @@
 package com.example.guitartunerchords
 
+import com.example.guitartunerchords.audio.AudioMeasurement
+import com.example.guitartunerchords.audio.AudioSignalAnalyzer
 import com.example.guitartunerchords.audio.NoiseFloorCalibration
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NoiseFloorCalibrationTest {
+    @Test fun onlyRawLevelsAfterWarmUpContributeToTheCalibration() = runBlocking {
+        val frames = listOf(0.1f, 0.2f, 0.001f, 0.002f, 0.0005f).map { sample ->
+            val level = AudioSignalAnalyzer.measure(floatArrayOf(sample))
+            AudioMeasurement(level.rms, level.peak, pitch = null, level = level)
+        }.asFlow()
+        val times = listOf(100L, 300L, 400L, 2_599L, 2_600L).iterator()
+        val progress = mutableListOf<Float>()
+        val result = NoiseFloorCalibration.measure(frames, { progress += it }, times::next)
+        assertEquals(-60.0, result, 0.001)
+        assertEquals(0f, progress.first(), 0f)
+        assertEquals(1f, progress.last(), 0f)
+    }
+
     @Test fun emptyInputHasNoCalibrationResult() {
         assertNull(NoiseFloorCalibration.estimateNoiseFloorDbfs(emptyList()))
         assertNull(NoiseFloorCalibration.estimateNoiseFloorDbfs(listOf(Double.NaN, Double.POSITIVE_INFINITY)))

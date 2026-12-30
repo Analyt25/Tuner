@@ -1,0 +1,11 @@
+<resources>
+    <string name="piano_octave_subcontra">Субконтроктава</string>
+    <string name="piano_octave_contra">Контроктава</string>
+    <string name="piano_octave_great">Большая октава</string>
+    <string name="piano_octave_small">Малая октава</string>
+    <string name="piano_octave_one">Первая октава</string>
+    <string name="piano_octave_two">Вторая октава</string>
+    <string name="piano_octave_three">Третья октава</string>
+    <string name="piano_octave_four">Четвёртая октава</string>
+    <string name="piano_octave_five">Пятая октава</string>
+</resources>

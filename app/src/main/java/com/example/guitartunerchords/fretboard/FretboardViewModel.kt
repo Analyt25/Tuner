@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.example.guitartunerchords.core.music.PitchClass
 import com.example.guitartunerchords.core.music.ScaleType
+import com.example.guitartunerchords.piano.PianoKeyboard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,9 @@ data class FretboardUiState(
     val displayMode: FretboardDisplayMode = FretboardDisplayMode.SCALE,
     val fretCount: Int = DEFAULT_FRET_COUNT,
     val selectedStringNumber: Int? = null,
-    val selectedFret: Int? = null
+    val selectedFret: Int? = null,
+    val pianoOctave: Int = 4,
+    val selectedPianoMidi: Int? = null
 ) {
     companion object { const val DEFAULT_FRET_COUNT = 15 }
 }
@@ -30,7 +33,9 @@ class FretboardViewModel(private val savedStateHandle: SavedStateHandle) : ViewM
             displayMode = savedStateHandle[DISPLAY_MODE] ?: FretboardDisplayMode.SCALE,
             fretCount = savedStateHandle[FRET_COUNT] ?: FretboardUiState.DEFAULT_FRET_COUNT,
             selectedStringNumber = savedStateHandle[SELECTED_STRING],
-            selectedFret = savedStateHandle[SELECTED_FRET]
+            selectedFret = savedStateHandle[SELECTED_FRET],
+            pianoOctave = savedStateHandle[PIANO_OCTAVE] ?: 4,
+            selectedPianoMidi = savedStateHandle[PIANO_MIDI]
         )
     )
     val state: StateFlow<FretboardUiState> = _state.asStateFlow()
@@ -42,6 +47,10 @@ class FretboardViewModel(private val savedStateHandle: SavedStateHandle) : ViewM
     fun selectPosition(stringNumber: Int, fret: Int) = update {
         it.copy(selectedStringNumber = stringNumber, selectedFret = fret)
     }
+    fun selectPianoOctave(octave: Int) = update {
+        it.copy(pianoOctave = octave.coerceIn(PianoKeyboard.OCTAVES), selectedPianoMidi = null)
+    }
+    fun selectPianoNote(midi: Int) = update { it.copy(selectedPianoMidi = midi) }
 
     private fun update(transform: (FretboardUiState) -> FretboardUiState) {
         val next = transform(_state.value)
@@ -52,6 +61,8 @@ class FretboardViewModel(private val savedStateHandle: SavedStateHandle) : ViewM
         savedStateHandle[FRET_COUNT] = next.fretCount
         savedStateHandle[SELECTED_STRING] = next.selectedStringNumber
         savedStateHandle[SELECTED_FRET] = next.selectedFret
+        savedStateHandle[PIANO_OCTAVE] = next.pianoOctave
+        savedStateHandle[PIANO_MIDI] = next.selectedPianoMidi
     }
 
     private companion object {
@@ -61,5 +72,7 @@ class FretboardViewModel(private val savedStateHandle: SavedStateHandle) : ViewM
         const val FRET_COUNT = "fretboard_fret_count"
         const val SELECTED_STRING = "fretboard_selected_string"
         const val SELECTED_FRET = "fretboard_selected_fret"
+        const val PIANO_OCTAVE = "fretboard_piano_octave"
+        const val PIANO_MIDI = "fretboard_piano_midi"
     }
 }

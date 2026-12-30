@@ -1,0 +1,27 @@
+<resources>
+    <string name="guitar_six">Гитара · 6 струн</string>
+    <string name="guitar_seven">Гитара · 7 струн</string>
+    <string name="guitar_eight">Гитара · 8 струн</string>
+    <string name="bass_four">Бас · 4 струны</string>
+    <string name="bass_five">Бас · 5 струн</string>
+    <string name="ukulele_label">Укулеле</string>
+    <string name="play_string">Сыграйте на струне</string>
+    <string name="play_note">Сыграйте ноту</string>
+    <string name="sing_note">Спойте ноту</string>
+    <string name="raise_pitch">Чуть выше</string>
+    <string name="lower_pitch">Чуть ниже</string>
+    <string name="reference_tone">Звучит образец</string>
+    <string name="tone_failed">Не удалось воспроизвести звук</string>
+    <string name="auto_detect">Авто</string>
+    <string name="reference_short">A4 = %1$d Гц</string>
+    <string name="tuning_custom_short">Свой строй</string>
+    <string name="tuning_half_short">−½ тона</string>
+    <string name="tuning_whole_short">−1 тон</string>
+    <string name="turn_on_mic">Включить микрофон</string>
+    <string name="voice_input">Микрофон и звуковая волна</string>
+    <string name="cents_short">%1$+d ц</string>
+    <string name="in_tune_short">Точно</string>
+    <string name="chromatic_hint">Ближайшая нота определяется автоматически</string>
+    <string name="headstock_inline_count">%1$d в ряд</string>
+    <string name="chromatic_neck_hint">Чтобы видеть гриф, выберите строй вместо хроматического режима.</string>
+</resources>

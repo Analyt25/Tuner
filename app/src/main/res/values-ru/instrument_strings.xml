@@ -1,0 +1,4 @@
+<resources>
+    <string name="play_and_pin_string">Закрепить струну для настройки и проиграть ноту</string>
+    <string name="replay_string">Снова проиграть выбранную струну</string>
+</resources>

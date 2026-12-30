@@ -8,6 +8,7 @@ import com.example.guitartunerchords.audio.AndroidAudioRecorder
 import com.example.guitartunerchords.audio.AudioCaptureConfig
 import com.example.guitartunerchords.audio.AndroidNoiseFloorCalibrator
 import com.example.guitartunerchords.audio.AudioRecorder
+import com.example.guitartunerchords.audio.StringTonePlayer
 import com.example.guitartunerchords.core.music.GuitarString
 import com.example.guitartunerchords.core.music.InstrumentTuning
 import com.example.guitartunerchords.core.music.InstrumentTunings
@@ -18,7 +19,9 @@ import com.example.guitartunerchords.core.music.nearestString
 import com.example.guitartunerchords.core.music.stringsWithCapo
 import com.example.guitartunerchords.core.music.toGuitarStrings
 import com.example.guitartunerchords.data.AppSettings
+import com.example.guitartunerchords.data.CustomTuningRepository
 import com.example.guitartunerchords.data.SettingsRepository
+import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +53,8 @@ data class TunerUiState(
     val targetStrings: List<GuitarString> = TuningPreset.STANDARD.strings,
     val capoFret: Int = 0,
     val manualString: GuitarString? = null,
+    val playingReference: Boolean = false,
+    val playbackError: Boolean = false,
     /** Pure note-recognition mode has no instrument target or neck visualisation. */
     val chromaticOnly: Boolean = false,
     val microphoneActive: Boolean = false,
@@ -62,7 +67,47 @@ data class TunerUiState(
     val clippingPercent: Double = 0.0,
     val diagnostics: com.example.guitartunerchords.audio.AudioDiagnostics? = null,
     val noiseCalibration: NoiseCalibrationState = NoiseCalibrationState.Idle
-)
+) {
+    // A user-defined tuning has a different profile ID but the same physical headstock.
+    internal val canChooseHeadstock: Boolean
+        get() = !chromaticOnly && targetStrings.size in 6..8
+
+    internal fun withInstrument(tuning: InstrumentTuning): TunerUiState {
+        val mode = when {
+            tuning.isChromatic -> TuningPreset.CHROMATIC
+            tuning.isUserCreated -> TuningPreset.CUSTOM
+            else -> TuningPreset.STANDARD
+        }
+        return retuned(tuning, mode, tuning.toGuitarStrings())
+    }
+
+    internal fun withPreset(mode: TuningPreset): TunerUiState = when (mode) {
+        TuningPreset.CUSTOM -> this // The picker supplies the actual tuning via withInstrument.
+        // Keep the sounding strings available to the fretboard and chord diagrams.
+        TuningPreset.CHROMATIC -> retuned(instrumentTuning, mode, baseStrings)
+        TuningPreset.STANDARD -> withInstrument(instrumentTuning)
+        else -> retuned(InstrumentTunings.standardGuitar, mode, mode.strings)
+    }
+
+    private fun retuned(tuning: InstrumentTuning, mode: TuningPreset, base: List<GuitarString>) =
+        copy(
+            instrumentTuning = tuning, preset = mode, chromaticOnly = mode == TuningPreset.CHROMATIC,
+            baseStrings = base, targetStrings = stringsWithCapo(base, capoFret), manualString = null
+        ).withoutSignal()
+
+    internal fun withoutSignal(): TunerUiState = copy(
+        note = null, frequency = null, cents = null, target = manualString, confidence = 0.0, level = 0.0,
+        status = if (microphoneActive) TunerStatus.LISTENING else status,
+        message = if (microphoneActive) TunerMessage.READY else message
+    )
+
+    internal fun targetFor(frequency: Double, a4: Double): GuitarString? {
+        manualString?.let { return it }
+        if (chromaticOnly) return null
+        return target?.takeIf { abs(NoteCalculator.cents(frequency, it.frequency(a4))) < 35 }
+            ?: nearestString(frequency, targetStrings, a4)
+    }
+}
 
 class TunerViewModel @JvmOverloads constructor(
     application: Application,
@@ -77,6 +122,9 @@ class TunerViewModel @JvmOverloads constructor(
     private var signalVersion = 0
     private var signalTimeout: kotlinx.coroutines.Job? = null
     private var calibrationJob: kotlinx.coroutines.Job? = null
+    private var tuningChosen = false
+    private val referencePlayer = StringTonePlayer(viewModelScope)
+    private var ignoreAudioUntil = 0L
     private val capture = TunerCaptureController(
         scope = viewModelScope,
         measurements = { recorderFactory(getApplication()) {
@@ -87,37 +135,59 @@ class TunerViewModel @JvmOverloads constructor(
         onError = { clearMeasurement(TunerStatus.ERROR, TunerMessage.MICROPHONE_ERROR) }
     )
 
+    init {
+        viewModelScope.launch {
+            val saved = try {
+                CustomTuningRepository(application).defaultTuning()
+            } catch (_: IOException) {
+                null
+            }
+            if (saved != null && !tuningChosen) selectInstrument(saved)
+        }
+    }
+
     fun start() {
-        if (capture.isRunning || calibrationJob?.isActive == true) return
+        if (capture.isRunning) return
+        // The returning tuner can enter composition before the outgoing settings tab disposes.
+        cancelNoiseCalibration()
         clearMeasurement(TunerStatus.LISTENING, TunerMessage.READY)
         capture.start()
     }
     fun stop() {
+        stopReference()
+        cancelNoiseCalibration()
         capture.stop()
         clearMeasurement(TunerStatus.IDLE, TunerMessage.STOPPED)
     }
 
     private fun onMeasurement(measurement: com.example.guitartunerchords.audio.AudioMeasurement) {
+        // Never feed speaker playback or the trailing samples of its DSP window to the meter.
+        if (_state.value.playingReference || android.os.SystemClock.elapsedRealtime() < ignoreAudioUntil) return
         signalTimeout?.cancel()
         val currentSettings = settings.value
         if (measurement.recording && !_state.value.microphoneActive) _state.value = _state.value.copy(microphoneActive = true, status = TunerStatus.LISTENING)
-        if (measurement.gate?.accepted == false || (measurement.gate == null && measurement.rms < currentSettings.microphoneThreshold) || measurement.pitch == null) {
-            frequencies.clear(); consecutiveMeasurements = 0
-            _state.value = enrich(_state.value.copy(status = TunerStatus.QUIET, note = null, frequency = null, cents = null, target = null, level = measurement.rms, message = TunerMessage.QUIET), measurement)
+        val audible = measurement.gate?.accepted ?: (measurement.rms >= currentSettings.microphoneThreshold)
+        // Unpitched sounds also drive the input meter. Clear it if the recorder stalls.
+        if (audible) scheduleSignalTimeout()
+        if (!audible || measurement.pitch == null) {
+            frequencies.clear()
+            consecutiveMeasurements = 0
+            _state.value = enrich(_state.value.copy(
+                status = TunerStatus.QUIET, note = null, frequency = null, cents = null, target = null,
+                level = if (audible) measurement.rms else 0.0, message = TunerMessage.QUIET
+            ), measurement)
             return
         }
-        scheduleSignalTimeout()
         frequencies.addLast(measurement.pitch.frequency)
         if (frequencies.size > 5) frequencies.removeFirst()
         if (frequencies.size < 3) { consecutiveMeasurements++; _state.value = enrich(_state.value.copy(status = TunerStatus.LISTENING, level = measurement.rms), measurement); return }
         val frequency = frequencies.sorted()[frequencies.size / 2]
         val note = NoteCalculator.fromFrequency(frequency, currentSettings.a4, currentSettings.flats) ?: return
-        val previousTarget = _state.value.target
-        val nearest = _state.value.manualString ?: nearestString(frequency, _state.value.targetStrings, currentSettings.a4)
-        val target = if (previousTarget != null && _state.value.manualString == null && abs(NoteCalculator.cents(frequency, previousTarget.frequency(currentSettings.a4))) < 35) previousTarget else nearest
+        val target = _state.value.targetFor(frequency, currentSettings.a4)
         val cents = target?.let { NoteCalculator.cents(frequency, it.frequency(currentSettings.a4)) } ?: NoteCalculator.cents(frequency, note.frequency)
         consecutiveMeasurements++
-        val inTune = consecutiveMeasurements >= 3 && target != null && abs(cents) <= currentSettings.tolerance
+        val inTune = consecutiveMeasurements >= 3 && (target != null || _state.value.chromaticOnly) &&
+            abs(cents) <= currentSettings.tolerance
         _state.value = enrich(_state.value.copy(status = if (inTune) TunerStatus.IN_TUNE else TunerStatus.DETECTING, note = note, frequency = frequency, cents = cents, target = target, level = measurement.rms, message = if (inTune) TunerMessage.IN_TUNE else TunerMessage.DETECTING), measurement)
     }
 
@@ -127,15 +197,19 @@ class TunerViewModel @JvmOverloads constructor(
             delay(1_200)
             if (version == signalVersion && capture.isRunning) {
                 frequencies.clear(); consecutiveMeasurements = 0
-                _state.value = _state.value.copy(status = TunerStatus.QUIET, note = null, frequency = null, cents = null, target = null, message = TunerMessage.QUIET)
+                _state.value = _state.value.copy(status = TunerStatus.QUIET, note = null, frequency = null, cents = null, target = null, level = 0.0, confidence = 0.0, message = TunerMessage.QUIET)
             }
         }
     }
 
-    private fun clearMeasurement(status: TunerStatus, message: TunerMessage) {
+    private fun resetSignalHistory() {
         signalVersion++
         signalTimeout?.cancel()
         frequencies.clear(); consecutiveMeasurements = 0
+    }
+
+    private fun clearMeasurement(status: TunerStatus, message: TunerMessage) {
+        resetSignalHistory()
         _state.value = _state.value.copy(status = status, note = null, frequency = null, cents = null, target = null, level = 0.0, microphoneActive = false, message = message)
     }
     /** Runs a separate pitch-free session. It is deliberately never concurrent with tuner capture. */
@@ -154,7 +228,7 @@ class TunerViewModel @JvmOverloads constructor(
                 ) { progress ->
                     _state.value = _state.value.copy(noiseCalibration = NoiseCalibrationState.Calibrating(progress))
                 }
-                updateSettings { it.copy(calibratedNoiseFloorDbfs = floor) }.join()
+                settingsRepository.update { it.copy(calibratedNoiseFloorDbfs = floor) }
                 _state.value = _state.value.copy(noiseCalibration = NoiseCalibrationState.Success(floor))
             } catch (error: CancellationException) {
                 throw error
@@ -173,7 +247,11 @@ class TunerViewModel @JvmOverloads constructor(
     fun onNoiseCalibrationPermissionDenied() {
         _state.value = _state.value.copy(noiseCalibration = NoiseCalibrationState.Error)
     }
-    fun resetNoiseCalibration() = updateSettings { it.copy(calibratedNoiseFloorDbfs = null) }
+    fun resetNoiseCalibration() {
+        cancelNoiseCalibration()
+        _state.value = _state.value.copy(noiseCalibration = NoiseCalibrationState.Idle)
+        updateSettings { it.copy(calibratedNoiseFloorDbfs = null) }
+    }
     private fun enrich(state: TunerUiState, measurement: com.example.guitartunerchords.audio.AudioMeasurement): TunerUiState {
         val level = measurement.level
         val gate = measurement.gate
@@ -182,35 +260,45 @@ class TunerViewModel @JvmOverloads constructor(
             confidence = measurement.pitch?.probability ?: 0.0, clippingPercent = level?.clippingPercent ?: 0.0,
             diagnostics = measurement.diagnostics)
     }
+    private fun changeTargets(next: TunerUiState) {
+        tuningChosen = true
+        stopReference()
+        resetSignalHistory()
+        _state.value = next.copy(playingReference = false, playbackError = false)
+    }
     fun preset(preset: TuningPreset) {
-        val base = preset.strings
-        _state.value = _state.value.copy(
-            preset = preset,
-            baseStrings = base,
-            targetStrings = stringsWithCapo(base, _state.value.capoFret),
-            manualString = null,
-            target = null,
-            chromaticOnly = preset == TuningPreset.CHROMATIC
-        )
+        if (preset != TuningPreset.CUSTOM) changeTargets(_state.value.withPreset(preset))
     }
-    fun selectInstrument(tuning: InstrumentTuning) {
-        val base = tuning.toGuitarStrings()
-        _state.value = _state.value.copy(
-            instrumentTuning = tuning,
-            preset = TuningPreset.CHROMATIC,
-            baseStrings = base,
-            targetStrings = stringsWithCapo(base, _state.value.capoFret),
-            manualString = null,
-            target = null,
-            chromaticOnly = tuning.isChromatic
-        )
-    }
+    fun selectInstrument(tuning: InstrumentTuning) = changeTargets(_state.value.withInstrument(tuning))
     fun setCapo(capoFret: Int) {
         val nextStrings = stringsWithCapo(_state.value.baseStrings, capoFret)
         val manual = _state.value.manualString?.let { selected -> nextStrings.firstOrNull { it.number == selected.number } }
-        _state.value = _state.value.copy(capoFret = capoFret, targetStrings = nextStrings, manualString = manual, target = manual)
+        changeTargets(_state.value.copy(capoFret = capoFret, targetStrings = nextStrings, manualString = manual).withoutSignal())
     }
-    fun manual(string: GuitarString?) { _state.value = _state.value.copy(manualString = string, target = string) }
+    fun manual(string: GuitarString?) {
+        changeTargets(_state.value.copy(manualString = string).withoutSignal())
+    }
+    fun playString(string: GuitarString) {
+        val current = _state.value
+        if (current.chromaticOnly || string !in current.targetStrings) return
+        manual(string)
+        _state.value = _state.value.copy(playingReference = true)
+        val frequency = string.frequency(settings.value.a4)
+        referencePlayer.play(frequency, current.instrumentTuning) { played ->
+            finishReference(failed = !played)
+        }
+    }
+
+    private fun stopReference() {
+        referencePlayer.stop()
+        if (_state.value.playingReference) finishReference(false)
+    }
+
+    private fun finishReference(failed: Boolean) {
+        ignoreAudioUntil = android.os.SystemClock.elapsedRealtime() + 220L
+        _state.value = _state.value.copy(playingReference = false, playbackError = failed)
+    }
+
     fun selectAdjacentManualString(direction: Int) {
         val strings = _state.value.targetStrings
         if (strings.isEmpty()) return
@@ -219,5 +307,5 @@ class TunerViewModel @JvmOverloads constructor(
         manual(strings[nextIndex])
     }
     fun updateSettings(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { settingsRepository.update(transform) }
-    override fun onCleared() { cancelNoiseCalibration(); stop() }
+    override fun onCleared() { stop() }
 }

@@ -1,0 +1,29 @@
+<resources>
+    <string name="piano_zoom_out">Уменьшить клавиши</string>
+    <string name="piano_zoom_in">Увеличить клавиши</string>
+    <string name="piano_zoom_auto">Автоматический размер клавиш</string>
+    <string name="piano_auto">Авто</string>
+    <string name="piano_white_keys">Белых клавиш — %1$d</string>
+    <string name="piano_range_down">Показать ноты ниже</string>
+    <string name="piano_range_up">Показать ноты выше</string>
+    <string name="piano_sustain">Педаль сустейна</string>
+    <string name="piano_pedal">Педаль</string>
+    <string name="piano_play_mode">Режим игры</string>
+    <string name="piano_mode_single">Обычная игра</string>
+    <string name="piano_mode_hint">Аккорд одной клавишей</string>
+    <string name="piano_mode_major">Мажорное трезвучие</string>
+    <string name="piano_mode_minor">Минорное трезвучие</string>
+    <string name="piano_mode_custom">Свой аккорд</string>
+    <string name="piano_chord_pick">Выберите ноты</string>
+    <string name="piano_chord_count">Нот выбрано %1$d из %2$d</string>
+    <string name="piano_chord_play">Сыграть</string>
+    <string name="piano_touch_check">Проверка касаний</string>
+    <string name="piano_touch_help">Как играть тремя пальцами</string>
+    <string name="piano_touch_count">Касаний %1$d  ·  Максимум %2$d</string>
+    <string name="piano_touch_cancelled">Касания отменены. Что делать?</string>
+    <string name="piano_touch_explanation">Если при добавлении третьего пальца клавиши отпускаются, телефон мог распознать системный жест. Приложение получает только те касания, которые передаёт Android.</string>
+    <string name="piano_realme_gestures">В настройках realme найдите «Снимок экрана» или «Скриншот». Отключите удержание трёх пальцев и смахивание тремя пальцами вниз. В разделе «Разделение экрана» отключите смахивание тремя пальцами вверх, если оно включено.</string>
+    <string name="piano_system_gestures">В настройках телефона проверьте жесты для скриншота и разделения экрана. Если им назначены три пальца, отключите эти жесты на время игры.</string>
+    <string name="piano_touch_retry">Вернитесь в «Обычную игру» и нажмите три клавиши вместе. Счётчик должен показать 3. Можно также выбрать «Свой аккорд», отметить ноты по очереди и нажать «Сыграть».</string>
+    <string name="piano_phone_settings">Настройки телефона</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="fretboard_no_strings">Чтобы увидеть ноты и гаммы на грифе, выберите струнный инструмент.</string>
+    <string name="fretboard_choose_instrument">Выбрать инструмент</string>
+    <string name="fretboard_hint">Листайте гриф вбок. Нажмите на струну или лад, чтобы услышать ноту.</string>
+    <string name="fretboard_piano_hint">Нажмите клавишу, чтобы услышать ноту и узнать её частоту.</string>
+    <string name="fretboard_piano_note_values">%1$s · ступень %2$s\n%3$.2f Гц · MIDI %4$d</string>
+    <string name="training_listening">На слух</string>
+    <string name="training_with_mic">С микрофоном · Гитара в стандартном строе</string>
+</resources>

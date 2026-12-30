@@ -1,0 +1,27 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="guitar_six">Guitar · 6 strings</string>
+    <string name="guitar_seven">Guitar · 7 strings</string>
+    <string name="guitar_eight">Guitar · 8 strings</string>
+    <string name="bass_four">Bass · 4 strings</string>
+    <string name="bass_five">Bass · 5 strings</string>
+    <string name="ukulele_label">Ukulele</string>
+    <string name="play_string">Pluck a string</string>
+    <string name="play_note">Play a note</string>
+    <string name="sing_note">Sing a note</string>
+    <string name="raise_pitch">Raise pitch</string>
+    <string name="lower_pitch">Lower pitch</string>
+    <string name="reference_tone">Playing reference</string>
+    <string name="tone_failed">Could not play the note</string>
+    <string name="auto_detect">Auto</string>
+    <string name="reference_short">A4 = %1$d Hz</string>
+    <string name="tuning_custom_short">Custom</string>
+    <string name="tuning_half_short">Half step down</string>
+    <string name="tuning_whole_short">Whole step down</string>
+    <string name="turn_on_mic">Enable microphone</string>
+    <string name="voice_input">Microphone and sound wave</string>
+    <string name="cents_short">%1$+d ¢</string>
+    <string name="in_tune_short">In tune</string>
+    <string name="chromatic_hint">Follows the nearest note automatically</string>
+    <string name="headstock_inline_count">%1$d inline</string>
+    <string name="chromatic_neck_hint">To see the headstock, choose a tuning instead of chromatic mode.</string>
+</resources>

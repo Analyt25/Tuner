@@ -34,7 +34,19 @@ val GuitarLightColors: ColorScheme = lightColorScheme(
     onSurface = Color(0xFF191C1A),
     surfaceVariant = Color(0xFFDFE5DE),
     onSurfaceVariant = Color(0xFF434943),
-    outline = Color(0xFF737972)
+    surfaceTint = Color(0xFF2E6F57),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF1F5EF),
+    surfaceContainer = Color(0xFFECF1EA),
+    surfaceContainerHigh = Color(0xFFE7EDE5),
+    surfaceContainerHighest = Color(0xFFDFE8DF),
+    surfaceDim = Color(0xFFD8DFD8),
+    surfaceBright = Color(0xFFFAFCF8),
+    outline = Color(0xFF737972),
+    outlineVariant = Color(0xFFCED8CE),
+    inverseSurface = Color(0xFF27352D),
+    inverseOnSurface = Color(0xFFF4FAF4),
+    inversePrimary = Color(0xFF8DDBB3)
 )
 
 val GuitarDarkColors: ColorScheme = darkColorScheme(
@@ -57,7 +69,19 @@ val GuitarDarkColors: ColorScheme = darkColorScheme(
     onSurface = Color(0xFFE0E4DF),
     surfaceVariant = Color(0xFF434943),
     onSurfaceVariant = Color(0xFFC3C9C2),
-    outline = Color(0xFF8D938B)
+    surfaceTint = Color(0xFF8DDBB3),
+    surfaceContainerLowest = Color(0xFF0B100E),
+    surfaceContainerLow = Color(0xFF1E2721),
+    surfaceContainer = Color(0xFF222D26),
+    surfaceContainerHigh = Color(0xFF29362E),
+    surfaceContainerHighest = Color(0xFF334239),
+    surfaceDim = Color(0xFF101513),
+    surfaceBright = Color(0xFF363F38),
+    outline = Color(0xFF8D938B),
+    outlineVariant = Color(0xFF414F45),
+    inverseSurface = Color(0xFFE0E4DF),
+    inverseOnSurface = Color(0xFF191C1A),
+    inversePrimary = Color(0xFF2E6F57)
 )
 
 val GuitarTypography = Typography(

@@ -6,10 +6,14 @@ import android.content.pm.PackageManager
 import android.media.AudioRecord
 import android.media.audiofx.AutomaticGainControl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class AudioCaptureConfig(
     val sensitivity: Int = 50,
@@ -32,70 +36,83 @@ data class AudioMeasurement(
 
 interface AudioRecorder { fun measurements(): Flow<AudioMeasurement> }
 
+/** All app microphone users share this lock until the worker has released its AudioRecord. */
+internal class MicrophoneCapture {
+    private val microphone = Mutex()
+
+    fun measurements(
+        detector: PitchDetector?,
+        config: () -> AudioCaptureConfig,
+        open: () -> AudioRecordSession
+    ): Flow<AudioMeasurement> = callbackFlow<AudioMeasurement> {
+        val owner = Any()
+        val session = try {
+            // A vendor read can outlive stop(). Fail a new request rather than opening two inputs.
+            val acquired = withTimeoutOrNull(1_500L) {
+                microphone.lock(owner)
+                true
+            }
+            check(acquired == true) { "Previous microphone session has not stopped" }
+            open()
+        } catch (error: Throwable) {
+            if (microphone.holdsLock(owner)) microphone.unlock(owner)
+            throw error
+        }
+        val worker = AudioCaptureWorker(
+            session = session,
+            detector = detector,
+            config = config,
+            onMeasurement = { trySend(it) },
+            onError = { close(it) },
+            onRelease = { microphone.unlock(owner) }
+        )
+        worker.start()
+        awaitClose { worker.requestStop() }
+    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
+}
+
 /**
- * Captures mono PCM. Raw windows feed diagnostics and the adaptive gate; an independent,
- * preallocated DSP window receives DC removal, Hann and detector-only normalisation.
+ * Captures mono PCM. Raw windows feed diagnostics and the adaptive gate.
+ * DC removal and normalisation operate on separate detector buffers.
  */
 class AndroidAudioRecorder(
     private val context: Context,
-    private val detector: PitchDetector = YinPitchDetector(),
+    private val detector: PitchDetector? = YinPitchDetector(),
     private val config: () -> AudioCaptureConfig = { AudioCaptureConfig() }
 ) : AudioRecorder {
-    override fun measurements(): Flow<AudioMeasurement> = callbackFlow {
+    override fun measurements(): Flow<AudioMeasurement> = capture.measurements(detector, config) {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            close(SecurityException("RECORD_AUDIO permission is not granted"))
-            return@callbackFlow
+            throw SecurityException("RECORD_AUDIO permission is not granted")
         }
-        val input = AudioInputFactory(context).create(config().profile)
-            ?: run { close(IllegalStateException("Microphone is unavailable or busy")); return@callbackFlow }
-        val recorder = input.record
-        var agc: AutomaticGainControl? = null
-        var diagnostics = input.diagnostics
-        if (diagnostics.profile == AudioInputProfile.SENSITIVE && config().enableAgc != false && AutomaticGainControl.isAvailable()) {
-            // AGC is optional device capability; inability to create it must not disable capture.
-            agc = try {
-                AutomaticGainControl.create(recorder.audioSessionId)?.also { it.enabled = true }
-            } catch (_: IllegalStateException) {
-                null
-            }
-            diagnostics = diagnostics.copy(agcAvailable = true, agcEnabled = agc?.enabled == true)
-        }
-
-        lateinit var worker: AudioCaptureWorker
-        worker = AudioCaptureWorker(
-            session = AndroidAudioRecordSession(recorder, diagnostics),
-            detector = detector,
-            config = config,
-            onMeasurement = { measurement ->
-                if (worker.isStopping || trySend(measurement).isFailure) worker.requestStop()
-            },
-            onError = { error -> close(error) },
-            onRelease = { agc?.release() }
-        )
-        worker.start()
-
-        awaitClose {
-            worker.requestStop()
-            // flowOn(Dispatchers.IO) keeps this bounded wait off the UI thread. AudioRecord.stop()
-            // normally unblocks READ_BLOCKING; if a vendor implementation does not, the worker
-            // remains the sole owner and releases only after its loop has actually ended.
-            if (!worker.awaitTermination(SHUTDOWN_TIMEOUT_MS)) {
-                Thread({ worker.awaitTermination() }, "Guitar audio shutdown observer").apply {
-                    isDaemon = true
-                    start()
-                }
-            }
-        }
-    }.flowOn(Dispatchers.IO)
+        val settings = config()
+        val input = AudioInputFactory(context).create(settings.profile)
+            ?: error("Microphone is unavailable or busy")
+        AndroidAudioRecordSession(input.record, input.diagnostics, settings.enableAgc != false)
+    }
 
     private class AndroidAudioRecordSession(
         private val recorder: AudioRecord,
-        override val diagnostics: AudioDiagnostics
+        initialDiagnostics: AudioDiagnostics,
+        private val enableAgc: Boolean
     ) : AudioRecordSession {
+        private var agc: AutomaticGainControl? = null
+        override var diagnostics = initialDiagnostics
+            private set
         override val sampleRate: Int get() = diagnostics.sampleRate
         override val encoding: PcmEncoding get() = diagnostics.encoding
 
-        override fun startRecording() = recorder.startRecording()
+        override fun startRecording() {
+            if (diagnostics.profile == AudioInputProfile.SENSITIVE && enableAgc && AutomaticGainControl.isAvailable()) {
+                try {
+                    agc = AutomaticGainControl.create(recorder.audioSessionId)
+                    agc?.enabled = true
+                    diagnostics = diagnostics.copy(agcAvailable = true, agcEnabled = agc?.enabled == true)
+                } catch (_: RuntimeException) {
+                    // Hardware gain control is optional.
+                }
+            }
+            recorder.startRecording()
+        }
         override fun isRecording(): Boolean = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
         override fun read(floatBuffer: FloatArray, shortBuffer: ShortArray): Int = if (encoding == PcmEncoding.FLOAT) {
             recorder.read(floatBuffer, 0, floatBuffer.size, AudioRecord.READ_BLOCKING)
@@ -105,10 +122,16 @@ class AndroidAudioRecorder(
         override fun stopRecording() {
             if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
         }
-        override fun release() = recorder.release()
+        override fun release() {
+            try {
+                agc?.release()
+            } finally {
+                recorder.release()
+            }
+        }
     }
 
     private companion object {
-        const val SHUTDOWN_TIMEOUT_MS = 1_500L
+        val capture = MicrophoneCapture()
     }
 }

@@ -1,0 +1,13 @@
+Salamander Grand Piano v3
+Yamaha C5 recordings by Alexander Holm
+https://archive.org/details/SalamanderGrandPianoV3
+FLAC distribution by SFZ Instruments
+https://github.com/sfzinstruments/SalamanderGrandPiano
+
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Adapted for this app. Thirty recordings from velocity layer 10 were trimmed,
+faded, pitch corrected, filtered, balanced for mono and stereo playback,
+level matched and converted to 32 kHz 16-bit stereo PCM. The app resamples
+nearby keys and applies its own damper envelopes. No SFZ mapping is included.

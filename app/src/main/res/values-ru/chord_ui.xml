@@ -1,0 +1,12 @@
+<resources>
+    <string name="chord_all_roots">Все</string>
+    <string name="chord_catalog">Все аккорды</string>
+    <string name="chord_sort">Сортировка аккордов</string>
+    <string name="chord_shape_number">Вариант %1$d</string>
+    <string name="chord_without_strings">Пропойте ноты аккорда по очереди. Чтобы увидеть аппликатуру, выберите струнный инструмент.</string>
+    <string name="chord_string_legend">○ Открытая струна   × Заглушённая</string>
+    <string name="chord_string_open">открытая</string>
+    <string name="chord_string_muted">заглушённая</string>
+    <string name="chord_root_position">Основной вид</string>
+    <string name="chord_degrees">Ступени  %1$s</string>
+</resources>

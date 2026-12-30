@@ -12,6 +12,7 @@ import com.example.guitartunerchords.core.music.PitchClass
 import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.customTuningsStore by preferencesDataStore("custom_tunings")
@@ -25,8 +26,16 @@ class CustomTuningRepository(private val context: Context) {
     }
     val defaultId: Flow<String?> = context.customTuningsStore.data.map { it[defaultKey] }
 
+    /** Read the id and its strings from the same snapshot at startup. */
+    suspend fun defaultTuning(): InstrumentTuning? {
+        val preferences = context.customTuningsStore.data.first()
+        val id = preferences[defaultKey] ?: return null
+        return preferences[tuningsKey].orEmpty().splitToSequence(';')
+            .mapNotNull(::decode).firstOrNull { it.id == id }
+    }
+
     suspend fun save(id: String? = null, name: String, notesText: String): InstrumentTuning {
-        val notes = notesText.split(Regex("[\\s,]+")).filter(String::isNotBlank).map(::parseNote)
+        val notes = notesText.split(Regex("[\\s,]+")).filter(String::isNotBlank).map(::parseCustomNote)
         require(notes.size in 1..12 && name.isNotBlank())
         val tuning = InstrumentTuning(
             id = id ?: UUID.randomUUID().toString(), name = name.trim(), isUserCreated = true,
@@ -65,11 +74,18 @@ class CustomTuningRepository(private val context: Context) {
         }, true)
     }.getOrNull()
 
-    private fun parseNote(raw: String): MusicalNote {
-        val match = Regex("^([A-G])([#♯b♭]?)(-?\\d+)$").matchEntire(raw.trim()) ?: error("Invalid note")
-        val pitch = when (match.groupValues[1] + match.groupValues[2].replace('♯', '#').replace('♭', 'b')) {
-            "C" -> PitchClass.C; "C#", "Db" -> PitchClass.C_SHARP; "D" -> PitchClass.D; "D#", "Eb" -> PitchClass.D_SHARP; "E", "Fb" -> PitchClass.E; "F", "E#" -> PitchClass.F; "F#", "Gb" -> PitchClass.F_SHARP; "G" -> PitchClass.G; "G#", "Ab" -> PitchClass.G_SHARP; "A" -> PitchClass.A; "A#", "Bb" -> PitchClass.A_SHARP; "B", "Cb" -> PitchClass.B; else -> error("Invalid note")
-        }
-        return MusicalNote(pitch, match.groupValues[3].toInt())
+}
+
+/** Respect the octave boundary in enharmonic names such as C♭3 = B2. */
+internal fun parseCustomNote(raw: String): MusicalNote {
+    val match = requireNotNull(Regex("^([A-G])([#♯b♭]?)([0-7])$").matchEntire(raw.trim()))
+    val natural = PitchClass.valueOf(match.groupValues[1])
+    val offset = when (match.groupValues[2]) {
+        "#", "♯" -> 1
+        "b", "♭" -> -1
+        else -> 0
     }
+    val note = MusicTheoryService.transpose(MusicalNote(natural, match.groupValues[3].toInt()), offset)
+    require(MusicTheoryService.frequencyFor(note) in 27.0..1500.0)
+    return note
 }

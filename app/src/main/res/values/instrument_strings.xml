@@ -1,0 +1,4 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="play_and_pin_string">Select this string for tuning and play its note</string>
+    <string name="replay_string">Play the selected string again</string>
+</resources>

@@ -1,0 +1,29 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="piano_zoom_out">Make keys smaller</string>
+    <string name="piano_zoom_in">Make keys larger</string>
+    <string name="piano_zoom_auto">Automatic key size</string>
+    <string name="piano_auto">Auto</string>
+    <string name="piano_white_keys">%1$d white keys</string>
+    <string name="piano_range_down">Show lower notes</string>
+    <string name="piano_range_up">Show higher notes</string>
+    <string name="piano_sustain">Sustain pedal</string>
+    <string name="piano_pedal">Sustain</string>
+    <string name="piano_play_mode">Keyboard mode</string>
+    <string name="piano_mode_single">Normal playing</string>
+    <string name="piano_mode_hint">Play a chord with one key</string>
+    <string name="piano_mode_major">Major triad</string>
+    <string name="piano_mode_minor">Minor triad</string>
+    <string name="piano_mode_custom">Custom chord</string>
+    <string name="piano_chord_pick">Choose notes</string>
+    <string name="piano_chord_count">Notes %1$d of %2$d</string>
+    <string name="piano_chord_play">Play</string>
+    <string name="piano_touch_check">Check touches</string>
+    <string name="piano_touch_help">Playing with three fingers</string>
+    <string name="piano_touch_count">Touches %1$d  ·  Peak %2$d</string>
+    <string name="piano_touch_cancelled">Touches cancelled. What can I do?</string>
+    <string name="piano_touch_explanation">If the keys lift when a third finger lands, your phone may have detected a system gesture. The app can only use touches delivered by Android.</string>
+    <string name="piano_realme_gestures">Search realme settings for Screenshot. Turn off 3-finger touch and hold and 3-finger swipe down. Under Split screen, also turn off the three-finger swipe up if enabled.</string>
+    <string name="piano_system_gestures">Check the screenshot and split-screen settings on your phone. If they use three fingers, turn off those gestures while playing.</string>
+    <string name="piano_touch_retry">Return to Normal playing and hold three keys. The counter should show 3. You can also choose Custom chord, select notes one at a time and tap Play.</string>
+    <string name="piano_phone_settings">Phone settings</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="fretboard_no_strings">Choose a stringed instrument to explore notes and scales on the fretboard.</string>
+    <string name="fretboard_choose_instrument">Choose instrument</string>
+    <string name="fretboard_hint">Swipe to see more frets. Tap a string or fret to hear the note.</string>
+    <string name="fretboard_piano_hint">Tap a key to hear the note and see its frequency.</string>
+    <string name="fretboard_piano_note_values">%1$s · degree %2$s\n%3$.2f Hz · MIDI %4$d</string>
+    <string name="training_listening">Listening</string>
+    <string name="training_with_mic">With a microphone · Standard guitar tuning</string>
+</resources>
